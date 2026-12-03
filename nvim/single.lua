@@ -33,15 +33,8 @@ vim.opt.cursorline = true
 vim.opt.scrolloff = 10
 vim.opt.list = false
 vim.opt.confirm = true
-vim.opt.statusline =
-	"%y %<%f %h%w%m%r %=%{% &showcmdloc == 'statusline' ? '%-10.S ' : '' %}%{% exists('b:keymap_name') ? '<'..b:keymap_name..'> ' : '' %}%{% &busy > 0 ? '◐ ' : '' %}%(%{luaeval('(package.loaded[''vim.diagnostic''] and vim.diagnostic.status()) or '''' ')} %)%{% &ruler ? ( &rulerformat == '' ? '%-14.(%l,%c%V%) %P' : &rulerformat ) : '' %}"
+vim.opt.ruler = false
 
--- Defer clipboard sync until after startup (see :help 'clipboard')
-vim.api.nvim_create_autocmd("UIEnter", {
-	callback = function()
-		vim.opt.clipboard = "unnamedplus"
-	end,
-})
 
 -- =============================================================================
 -- Keymaps (general)
@@ -55,10 +48,13 @@ vim.keymap.set("n", "N", "Nzzzv", { desc = "Previous search result" })
 vim.keymap.set("n", "<Esc>", vim.cmd.nohlsearch, { desc = "Clear search highlight" })
 
 -- Windows
-vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Focus left window" })
-vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Focus lower window" })
-vim.keymap.set("n", "<C-k>", "<C-w>k", { desc = "Focus upper window" })
-vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Focus right window" })
+-- vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Focus left window" })
+-- vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Focus lower window" })
+-- vim.keymap.set("n", "<C-k>", "<C-w>k", { desc = "Focus upper window" })
+-- vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Focus right window" })
+
+-- Terminal
+vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { desc = "Exit terminal mode" })
 
 -- LSP
 -- Built into Neovim 0.12 (no config needed):
@@ -86,6 +82,13 @@ vim.keymap.set("n", "<leader>l", vim.diagnostic.setqflist, { desc = "Diagnostics
 -- Autocmds
 -- =============================================================================
 
+-- Defer clipboard sync until after startup (see :help 'clipboard')
+vim.api.nvim_create_autocmd("UIEnter", {
+	callback = function()
+		vim.opt.clipboard = "unnamedplus"
+	end,
+})
+
 vim.api.nvim_create_autocmd("TextYankPost", {
 	desc = "Highlight yanked text",
 	callback = function()
@@ -105,8 +108,9 @@ vim.api.nvim_create_autocmd("FileType", {
 		local buf = args.buf
 		local ft = args.match
 
-		pcall(vim.treesitter.start, buf)
-		vim.bo[buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
+		if pcall(vim.treesitter.start, buf) then
+			vim.bo[buf].indentexpr = "v:lua.require('nvim-treesitter').indentexpr()"
+		end
 
 		if ft == "python" or ft == "go" then
 			vim.bo[buf].shiftwidth = 4
@@ -134,9 +138,10 @@ vim.pack.add({
 		src = "https://github.com/nvim-neo-tree/neo-tree.nvim",
 		version = vim.version.range("3"),
 	},
-	{ src = "https://github.com/stevearc/conform.nvim.git" },
+	{ src = "https://github.com/stevearc/conform.nvim" },
 	{ src = "https://github.com/Saghen/blink.cmp", version = vim.version.range("1.*") },
 	{ src = "https://github.com/nvim-tree/nvim-web-devicons" },
+	{ src = "https://github.com/nvim-lualine/lualine.nvim" },
 	{ src = "https://github.com/nvim-lua/plenary.nvim" },
 	{ src = "https://github.com/MunifTanjim/nui.nvim" },
 	{ src = "https://github.com/folke/tokyonight.nvim" },
@@ -197,11 +202,16 @@ conform.setup({
 	formatters_by_ft = {
 		python = { lsp_format = "prefer" },
 
-		javascript = { "oxfmt" },
-		javascriptreact = { "oxfmt" },
+		javascript = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
+		javascriptreact = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
 
-		typescript = { "oxfmt" },
-		typescriptreact = { "oxfmt" },
+		typescript = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
+		typescriptreact = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
+
+		json = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
+		jsonc = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
+
+		css = { "oxfmt", lsp_format = "prefer", name = "oxfmt" },
 
 		go = { lsp_format = "prefer" },
 
@@ -212,6 +222,7 @@ conform.setup({
 
 	format_on_save = false,
 })
+
 vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 vim.keymap.set("n", "<leader>f", conform.format, { desc = "Format buffer" })
 
@@ -268,28 +279,40 @@ vim.keymap.set("n", "<leader>sC", fzf_lua.lsp_code_actions, { desc = "LSP code a
 vim.keymap.set("n", "<leader>sdd", fzf_lua.lsp_document_diagnostics, { desc = "Document diagnostics" })
 vim.keymap.set("n", "<leader>swd", fzf_lua.lsp_workspace_diagnostics, { desc = "Workspace diagnostics" })
 
+-- lualine (statusline) --------------------------------------------------------
+
+require("lualine").setup({
+	sections = {
+		lualine_c = { { "filename", path = 1 } },
+		lualine_x = { "lsp_status", "filetype" },
+	},
+})
+
 -- neo-tree (file explorer) ----------------------------------------------------
 
 require("neo-tree").setup({
 	close_if_last_window = true,
 	window = { position = "float" },
 })
-vim.keymap.set("n", "<leader>tt", ":Neotree toggle<CR>", { silent = true, desc = "Toggle file tree" })
+vim.keymap.set("n", "<leader>tt", "<Cmd>Neotree toggle<CR>", { silent = true, desc = "Toggle file tree" })
 
 -- =============================================================================
 -- LSP
 -- =============================================================================
 
-vim.lsp.enable({
-	"lua_ls",
-	"gopls",
-	"ruff",
-	"ts_ls",
-	"ty",
-	"v3d_ls",
-	"tailwindcss",
-	"oxfmt",
-	"oxlint",
+-- oxlint/oxfmt run through global `vp`, which delegates to the project's local
+-- vite-plus and reads vite.config.ts. `vp` finds the project from its working
+-- directory, so start it in root_dir. Formatting is triggered through conform.
+vim.lsp.config("oxlint", {
+	cmd = function(dispatchers, config)
+		return vim.lsp.rpc.start({ "vp", "lint", "--lsp" }, dispatchers, { cwd = config.root_dir })
+	end,
+})
+
+vim.lsp.config("oxfmt", {
+	cmd = function(dispatchers, config)
+		return vim.lsp.rpc.start({ "vp", "fmt", "--lsp" }, dispatchers, { cwd = config.root_dir })
+	end,
 })
 
 vim.lsp.config("lua_ls", {
@@ -302,6 +325,18 @@ vim.lsp.config("lua_ls", {
 			},
 		},
 	},
+})
+
+vim.lsp.enable({
+	"lua_ls",
+	"gopls",
+	"ruff",
+	"tsc",
+	"ty",
+	"v3d_ls",
+	"tailwindcss",
+	"oxlint",
+	"oxfmt",
 })
 
 -- =============================================================================
@@ -338,3 +373,4 @@ vim.filetype.add({
 		mdh = "visual3d",
 	},
 })
+
